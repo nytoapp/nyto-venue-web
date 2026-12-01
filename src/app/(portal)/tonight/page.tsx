@@ -49,6 +49,7 @@ export default function TonightPage() {
       return res.tables;
     },
     [venueId, mockMode],
+    { pollIntervalMs: 20_000 },
   );
 
   const bookingsRes = useVenueResource(
@@ -61,6 +62,7 @@ export default function TonightPage() {
       return res.bookings;
     },
     [venueId, mockMode],
+    { pollIntervalMs: 15_000 },
   );
 
   const nights = nightsRes.data ?? [];
