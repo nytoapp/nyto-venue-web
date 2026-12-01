@@ -8,13 +8,18 @@ import {
   useMemo,
   useState,
 } from "react";
+import { venueAccessCheck } from "@/lib/api/auth";
 import { listMyVenues } from "@/lib/api/venue";
 import {
   getActiveVenueId,
   setActiveVenueId,
 } from "@/lib/auth-storage";
+import {
+  capabilitiesForRole,
+  type VenueCapability,
+} from "@/lib/capabilities";
 import { MOCK_VENUE } from "@/lib/mock/data";
-import type { VenueRow } from "@/lib/types";
+import type { VenueRow, VenueStaffRole } from "@/lib/types";
 import { useAuth } from "@/providers/auth-provider";
 
 type VenueState = {
@@ -23,6 +28,8 @@ type VenueState = {
   loading: boolean;
   error: string | null;
   canPublish: boolean;
+  staffRole: VenueStaffRole | undefined;
+  capabilities: Set<VenueCapability>;
   selectVenue: (venueId: string) => void;
   reload: () => Promise<void>;
 };
@@ -47,7 +54,7 @@ export function VenueProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     try {
       if (mockMode) {
-        setVenues([MOCK_VENUE]);
+        setVenues([{ ...MOCK_VENUE, staffRole: "OWNER" }]);
         const stored = getActiveVenueId();
         const next = stored === MOCK_VENUE.id ? stored : MOCK_VENUE.id;
         setVenueId(next);
@@ -64,6 +71,29 @@ export function VenueProvider({ children }: { children: React.ReactNode }) {
       const next = stillValid ? stored! : list[0]?.id ?? null;
       setVenueId(next);
       if (next) setActiveVenueId(next);
+
+      if (next) {
+        try {
+          const access = await venueAccessCheck(token, next);
+          if (access.staffRole) {
+            setVenues((prev) =>
+              prev.map((v) =>
+                v.id === next
+                  ? { ...v, staffRole: access.staffRole as VenueStaffRole }
+                  : v,
+              ),
+            );
+          }
+        } catch (err) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "No access to this venue",
+          );
+          setVenues([]);
+          setVenueId(null);
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load venues");
       setVenues([]);
@@ -77,17 +107,54 @@ export function VenueProvider({ children }: { children: React.ReactNode }) {
     void reload();
   }, [ready, reload]);
 
-  const selectVenue = useCallback((id: string) => {
-    setVenueId(id);
-    setActiveVenueId(id);
-  }, []);
+  const selectVenue = useCallback(
+    async (id: string) => {
+      setVenueId(id);
+      setActiveVenueId(id);
+      if (mockMode) return;
+      try {
+        const token = await getToken();
+        if (!token) return;
+        const access = await venueAccessCheck(token, id);
+        if (access.staffRole) {
+          setVenues((prev) =>
+            prev.map((v) =>
+              v.id === id
+                ? { ...v, staffRole: access.staffRole as VenueStaffRole }
+                : v,
+            ),
+          );
+        }
+        setError(null);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "No access to this venue",
+        );
+      }
+    },
+    [getToken, mockMode],
+  );
 
   const venue = useMemo(
     () => venues.find((v) => v.id === venueId) ?? null,
     [venues, venueId],
   );
 
-  const canPublish = venue?.hostedBy === "PARTNER";
+  const canPublishHosted = venue?.hostedBy === "PARTNER";
+  const isAdmin = user?.role === "ADMIN";
+  const staffRole = venue?.staffRole;
+  const canPublish =
+    canPublishHosted &&
+    (isAdmin || staffRole === "OWNER" || staffRole === "MANAGER");
+
+  const capabilities = useMemo(
+    () =>
+      capabilitiesForRole(staffRole, {
+        isAdmin,
+        canPublishHosted,
+      }),
+    [staffRole, isAdmin, canPublishHosted],
+  );
 
   const value = useMemo(
     () => ({
@@ -96,10 +163,24 @@ export function VenueProvider({ children }: { children: React.ReactNode }) {
       loading,
       error,
       canPublish,
-      selectVenue,
+      staffRole,
+      capabilities,
+      selectVenue: (id: string) => {
+        void selectVenue(id);
+      },
       reload,
     }),
-    [venues, venue, loading, error, canPublish, selectVenue, reload],
+    [
+      venues,
+      venue,
+      loading,
+      error,
+      canPublish,
+      staffRole,
+      capabilities,
+      selectVenue,
+      reload,
+    ],
   );
 
   return (

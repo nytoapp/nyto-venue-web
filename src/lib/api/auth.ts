@@ -40,15 +40,26 @@ export async function refreshSession(refreshToken: string) {
   });
 }
 
-export async function venueAccessCheck(token: string, venueId?: string) {
-  const q = venueId ? `?venueId=${encodeURIComponent(venueId)}` : "";
+export async function venueAccessCheck(token: string, venueId: string) {
+  if (!venueId.trim()) {
+    throw new Error("venueId is required for access check");
+  }
+  const q = `?venueId=${encodeURIComponent(venueId)}`;
   return apiRequest<{
     ok: true;
     surface: string;
     userId: string;
     role: string;
-    venueId?: string;
-    venueIds?: string[];
+    venueId: string;
+    venueIds: string[];
+    staffRole: "OWNER" | "MANAGER" | "STAFF" | null;
+    capabilities?: {
+      tonight: boolean;
+      door: boolean;
+      support: boolean;
+      nights: boolean;
+      menus: boolean;
+    };
   }>(`/venue/access-check${q}`, { token });
 }
 

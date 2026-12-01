@@ -6,41 +6,69 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/providers/auth-provider";
 import { useVenue } from "@/providers/venue-provider";
 
+import type { VenueCapability } from "@/lib/capabilities";
+
 /** Labels a venue manager understands at a glance — not jargon. */
-const NAV = [
+const NAV: Array<{
+  href: string;
+  label: string;
+  hint: string;
+  capability: VenueCapability;
+}> = [
   {
     href: "/tonight",
     label: "Today's guests",
     hint: "Who paid for tonight",
+    capability: "tonight",
   },
   {
     href: "/door",
     label: "Check-in",
     hint: "Confirm guests at the door",
+    capability: "door",
+  },
+  {
+    href: "/meetups",
+    label: "Meetups with you",
+    hint: "Linked hosted nights",
+    capability: "meetups",
   },
   {
     href: "/nights",
     label: "Publish nights",
     hint: "Create bookable tables",
+    capability: "nights",
   },
   {
     href: "/menus",
     label: "Set menus",
     hint: "Build & publish packages",
+    capability: "menus",
   },
   {
     href: "/support",
     label: "Contact NYTO",
     hint: "Report a problem to ops",
+    capability: "support",
   },
 ];
 
 export function VenueShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { user, logout, mockMode } = useAuth();
-  const { venue, venues, selectVenue, canPublish, error, loading, reload } =
-    useVenue();
+  const {
+    venue,
+    venues,
+    selectVenue,
+    canPublish,
+    capabilities,
+    staffRole,
+    error,
+    loading,
+    reload,
+  } = useVenue();
   const [navOpen, setNavOpen] = useState(false);
+  const visibleNav = NAV.filter((item) => capabilities.has(item.capability));
 
   useEffect(() => {
     setNavOpen(false);
@@ -135,7 +163,7 @@ export function VenueShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       <nav className="mt-5 flex flex-1 flex-col gap-0.5 px-1">
-        {NAV.map((item) => {
+        {visibleNav.map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
@@ -162,9 +190,9 @@ export function VenueShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="mt-auto border-t border-white/10 px-3 pt-4">
-        {mockMode ? (
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-accent-soft">
-            Demo data
+        {staffRole ? (
+          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-sidebar-muted">
+            Role · {staffRole}
           </p>
         ) : null}
         <p className="truncate text-[13px] font-semibold text-white">
@@ -220,13 +248,22 @@ export function VenueShell({ children }: { children: React.ReactNode }) {
               {venue?.name ?? "NYTO Venue"}
             </p>
             <p className="truncate text-[11px] text-text-faint">
-              {NAV.find(
+              {visibleNav.find(
                 (n) =>
                   pathname === n.href || pathname.startsWith(`${n.href}/`),
               )?.label ?? "Portal"}
             </p>
           </div>
         </header>
+
+        {mockMode ? (
+          <div
+            className="sticky top-0 z-40 border-b border-amber-500/40 bg-amber-500 px-4 py-2 text-center text-[12px] font-bold uppercase tracking-[0.14em] text-ink"
+            role="status"
+          >
+            Mock data — no live operations
+          </div>
+        ) : null}
 
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
           {children}

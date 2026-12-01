@@ -61,6 +61,7 @@ export default function DoorPage() {
       return res.bookings;
     },
     [venueId, mockMode],
+    { pollIntervalMs: 12_000 },
   );
 
   const bookings = localBookings ?? bookingsRes.data ?? [];

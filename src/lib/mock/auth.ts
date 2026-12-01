@@ -39,8 +39,9 @@ export async function mockVerifyOtp(email: string, code: string) {
   };
 }
 
+/** Mock is opt-in only. Deploy / local default is live API auth. */
 export function isMockAuth() {
-  return process.env.NEXT_PUBLIC_AUTH_MODE !== "live";
+  return process.env.NEXT_PUBLIC_AUTH_MODE === "mock";
 }
 
 function delay(ms: number) {
